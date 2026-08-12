@@ -2,6 +2,16 @@
 
 > A Rust-based **WeChat Mini Program (WMPF) remote debugging toolchain** — debug WeChat Mini Programs on Windows with Chrome DevTools.
 
+## Clone
+
+```bash
+# GitHub CLI
+gh repo clone SinJayXie/WMPFDebugger
+
+# Git
+git clone https://github.com/SinJayXie/WMPFDebugger.git
+```
+
 ## How It Works
 
 ```
