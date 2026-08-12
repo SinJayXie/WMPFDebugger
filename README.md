@@ -152,6 +152,10 @@ Uses `frida‑gum` instead of full Frida (no V8 engine). Release package size: *
 - Graceful shutdown: Shutdown → ACK → FreeLibrary
 - All blocking waits have a **5‑second timeout** to prevent deadlocks
 
+## Credits
+
+This project is a Rust rewrite inspired by the original [WMPFDebugger](https://github.com/evi0s/WMPFDebugger.git) project created by [evi0s](https://github.com/evi0s).
+
 ## Disclaimer
 
 This project is intended for **educational, research, and security testing** purposes only.

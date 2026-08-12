@@ -152,6 +152,10 @@ wmpf-devtools.exe
 - 安全卸载流程：Shutdown → ACK确认 → 再执行 FreeLibrary
 - 全部阻塞等待逻辑增加 **5秒超时** 保护，防止死锁
 
+## 🙏 致谢
+
+本项目受原始 [WMPFDebugger](https://github.com/evi0s/WMPFDebugger.git) 项目（作者 [evi0s](https://github.com/evi0s)）启发，使用 Rust 语言重写开发。
+
 ## ⚖️ 免责声明
 
 本项目仅供**学习、研究、安全测试**用途。
