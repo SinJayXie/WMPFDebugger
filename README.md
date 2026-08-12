@@ -173,4 +173,4 @@ This project is intended for **educational, research, and security testing** pur
 
 ## License
 
-MIT
+GPL-2.0

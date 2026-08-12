@@ -173,4 +173,4 @@ wmpf-devtools.exe
 
 ## 📜 License
 
-MIT
+GPL-2.0
