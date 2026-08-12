@@ -1,0 +1,16 @@
+[package]
+name = "wmpf-net"
+description = "WebSocket servers (debug server + CDP proxy) and message routing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "time"] }
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+prost.workspace = true
+wmpf-core = { path = "../wmpf-core" }
+rand.workspace = true

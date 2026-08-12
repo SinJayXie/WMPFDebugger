@@ -1,0 +1,56 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wmpf-core",
+    "crates/wmpf-net",
+    "crates/wmpf-hook",
+    "crates/wmpf-cli",
+    "crates/wmpf-agent",
+    "crates/wmpf-devtools",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.93"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "time", "signal"] }
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", features = ["sink"] }
+prost = "0.13"
+prost-build = "0.13"
+flate2 = "1"
+rand = "0.8"
+frida-gum = "0.17"
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_LibraryLoader",
+    "Win32_Storage_FileSystem",
+    "Win32_System_SystemServices",
+    "Win32_System_Pipes",
+    "Win32_Security",
+] }
+
+[profile.release]
+opt-level = "z"         # 最小体积优化
+lto = true              # 全量链接时优化（thin local LTO + fat LTO 都开）
+codegen-units = 1       # 单一代码生成单元，最大化内联与死代码消除
+strip = "symbols"       # 剥离所有符号信息（包括调试符号）
+panic = "abort"         # panic 直接终止，去掉 panic unwind 元数据
+debug = false           # 不生成调试信息
+debug-assertions = false
+overflow-checks = false
+incremental = false     # 禁用增量编译（release 默认已关，显式声明）

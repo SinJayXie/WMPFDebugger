@@ -1,0 +1,15 @@
+[package]
+name = "wmpf-cli"
+description = "CLI entry point: parses args, wires up servers, injects hook agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "time", "signal"] }
+anyhow.workspace = true
+serde_json.workspace = true
+windows.workspace = true
+wmpf-core = { path = "../wmpf-core" }
+wmpf-net = { path = "../wmpf-net" }
+wmpf-hook = { path = "../wmpf-hook" }

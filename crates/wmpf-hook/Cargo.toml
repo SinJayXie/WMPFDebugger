@@ -1,0 +1,14 @@
+[package]
+name = "wmpf-hook"
+description = "Debugger-based hook engine (hardware/software breakpoints) and hook logic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+wmpf-core = { path = "../wmpf-core" }

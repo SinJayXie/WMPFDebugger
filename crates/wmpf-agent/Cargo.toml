@@ -1,0 +1,24 @@
+[package]
+name = "wmpf-agent"
+description = "frida-gum based hook agent (cdylib) injected into target WMPF process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+frida-gum = { version = "0.17", features = ["auto-download", "invocation-listener"] }
+windows = { version = "0.58", features = [
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_System_LibraryLoader",
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_Security",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
