@@ -101,6 +101,12 @@ wmpf-devtools.exe
 
 启动后在顶部填写 WebSocket 地址与端口，点击 `Connect` 建立调试会话。
 
+## 📸 截图
+
+| CLI | GUI |
+| --- | --- |
+| ![wmpf-cli](screenshots/wmpf-cli.png) | ![wmpf-devtools](screenshots/wmpf-devtools.png) |
+
 ## 📂 项目结构
 
 | Crate 模块      | 功能说明                                           |

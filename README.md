@@ -101,6 +101,12 @@ wmpf-devtools.exe
 
 Enter the WebSocket address and port in the toolbar, then click `Connect`.
 
+## Screenshots
+
+| CLI | GUI |
+| --- | --- |
+| ![wmpf-cli](screenshots/wmpf-cli.png) | ![wmpf-devtools](screenshots/wmpf-devtools.png) |
+
 ## Project Structure
 
 | Crate           | Description                                                 |
