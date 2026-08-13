@@ -10,9 +10,8 @@ pub const CDP_PORT: u16 = 62000;
 pub struct CliOptions {
     pub debug_port: u16,
     pub cdp_port: u16,
-    pub debug_main: bool,
     pub debug_hook: bool,
-    /// Path to wmpf-agent.dll (default: next to exe)
+    /// Path to wmpf_agent.dll (default: next to exe)
     pub dll_path: String,
 }
 
@@ -22,9 +21,8 @@ fn print_help() {
 Options:\n  \
   --debug-port <port>  Remote debug server port (default: {})\n  \
   --cdp-port <port>    CDP proxy server port (default: {})\n  \
-  --debug-main         Output main process debug messages\n  \
   --debug-hook         Output hook client messages\n  \
-  --dll-path <path>    Path to wmpf-agent.dll (default: wmpf-agent.dll next to exe)\n  \
+  --dll-path <path>    Path to wmpf_agent.dll (default: wmpf_agent.dll next to exe)\n  \
   -h, --help           Show this help message",
         DEBUG_PORT, CDP_PORT
     );
@@ -51,7 +49,6 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
     let mut i = 1;
     let mut debug_port: Option<&str> = None;
     let mut cdp_port: Option<&str> = None;
-    let mut debug_main = false;
     let mut debug_hook = false;
     let mut dll_path: Option<String> = None;
 
@@ -81,7 +78,6 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
                     return Err("[main] --dll-path requires a value".to_string());
                 }
             }
-            "--debug-main" => debug_main = true,
             "--debug-hook" => debug_hook = true,
             "-h" | "--help" => {
                 print_help();
@@ -111,7 +107,6 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
     Ok(CliOptions {
         debug_port: parse_port("--debug-port", debug_port, DEBUG_PORT)?,
         cdp_port: parse_port("--cdp-port", cdp_port, CDP_PORT)?,
-        debug_main,
         debug_hook,
         dll_path,
     })

@@ -33,7 +33,7 @@ async fn main() -> anyhow::Result<()> {
         std::process::exit(1);
     });
 
-    let logger = Logger::new(&options);
+    let logger = Logger::new();
     let router = Arc::new(tokio::sync::Mutex::new(Router::new()));
 
     // Start WebSocket servers
@@ -63,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
     // Check that the DLL exists
     if !fs::metadata(&options.dll_path).is_ok() {
         logger.error(&format!(
-            "[main] wmpf-agent.dll not found at: {}",
+            "[main] wmpf_agent.dll not found at: {}",
             options.dll_path
         ));
         logger.error("[main] build wmpf-agent crate first, or use --dll-path to specify path");
@@ -95,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
         target.module_name, cdp_filter_offset, load_start_offset));
 
     // ---- Inject DLL ----
-    logger.info("[main] injecting wmpf-agent.dll...");
+    logger.info("[main] injecting wmpf_agent.dll...");
     let injection = unsafe {
         injector::inject(target.pid, &options.dll_path, &config_json)
     }

@@ -1,6 +1,6 @@
 [package]
 name = "wmpf-hook"
-description = "Debugger-based hook engine (hardware/software breakpoints) and hook logic"
+description = "Process discovery, WMPF version detection, and embedded address config loading"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

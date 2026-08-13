@@ -34,7 +34,7 @@ git clone https://github.com/SinJayXie/WMPFDebugger.git
         │   │  │                                                                           │
         │   │  │  ┌──────────────┐     ┌──────────────────┐     ┌───────────────────┐      │
         │   │  │  │ ① Discovery  │────→│ ② DLL Injection  │────→│ ③ frida‑gum Hook  │      │
-        └───┼──│  │ Version ID   │     │ wmpf-agent.dll   │     │ CDP Intercept     │      │
+        └───┼──│  │ Version ID   │     │ wmpf_agent.dll   │     │ CDP Intercept     │      │
             │  │  └──────────────┘     └────────┬─────────┘     └─────────┬─────────┘      │
             │  │                                │ ④ IPC                     │               │
             │  │                      ┌─────────┴─────────┐                 │               │
@@ -89,9 +89,8 @@ wmpf-cli.exe [OPTIONS]
 | ------------------- | ------------------------------------ |
 | `--debug-port PORT` | Debug Server port (default: `9421`)  |
 | `--cdp-port PORT`   | CDP Proxy port (default: `62000`)    |
-| `--debug-main`      | Enable host debug logging            |
 | `--debug-hook`      | Enable hook debug logging            |
-| `--dll-path PATH`   | Custom path to wmpf-agent.dll        |
+| `--dll-path PATH`   | Custom path to wmpf_agent.dll        |
 
 #### GUI
 

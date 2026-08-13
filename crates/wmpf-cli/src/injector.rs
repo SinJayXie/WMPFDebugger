@@ -1,10 +1,10 @@
-//! DLL Injector: injects wmpf-agent.dll into the target WMPF process.
+//! DLL Injector: injects wmpf_agent.dll into the target WMPF process.
 //!
 //! Flow:
 //! 1. OpenProcess
 //! 2. VirtualAllocEx for DLL path + shared config
 //! 3. WriteProcessMemory
-//! 4. CreateRemoteThread(LoadLibraryA) → DllMain
+//! 4. CreateRemoteThread(LoadLibraryW) → DllMain
 //! 5. GetProcAddress(agent_init)
 //! 6. CreateRemoteThread(agent_init, shared_config_ptr)
 //!
@@ -34,7 +34,7 @@ pub struct Injection {
     pub process_handle: HANDLE,
     /// Handle to the agent_init remote thread
     pub agent_thread: HANDLE,
-    /// Base address of the loaded wmpf-agent.dll in the target
+    /// Base address of the loaded wmpf_agent.dll in the target
     pub dll_module: HMODULE,
     /// Remote memory for the DLL path string
     pub remote_dll_path: *mut c_void,
@@ -60,13 +60,13 @@ pub fn build_config_json(
     config.to_string()
 }
 
-/// Inject wmpf-agent.dll into the target process and start agent_init.
+/// Inject wmpf_agent.dll into the target process and start agent_init.
 ///
 /// # Safety
 /// This function manipulates remote process memory and creates remote threads.
 /// The caller must ensure:
 /// - `pid` is a valid, running process
-/// - `dll_path` points to a valid wmpf-agent.dll
+/// - `dll_path` points to a valid wmpf_agent.dll
 /// - The target process architecture matches the DLL (both x64)
 pub unsafe fn inject(
     pid: u32,

@@ -34,7 +34,7 @@ git clone https://github.com/SinJayXie/WMPFDebugger.git
         │   │  │                                                                           │
         │   │  │  ┌──────────────┐     ┌──────────────────┐     ┌───────────────────┐      │
         │   │  │  │ ① 进程发现   │────→│ ② DLL 注入       │────→│ ③ frida‑gum Hook  │      │
-        └───┼──│  │ 版本识别     │     │ wmpf-agent.dll   │     │ CDP 拦截/Patch    │      │
+        └───┼──│  │ 版本识别     │     │ wmpf_agent.dll   │     │ CDP 拦截/Patch    │      │
             │  │  └──────────────┘     └────────┬─────────┘     └─────────┬─────────┘      │
             │  │                                │ ④ IPC                     │               │
             │  │                      ┌─────────┴─────────┐                 │               │
@@ -89,7 +89,6 @@ wmpf-cli.exe [OPTIONS]
 | ------------------- | ---------------------------------- |
 | `--debug-port PORT` | Debug Server 监听端口，默认 `9421` |
 | `--cdp-port PORT`   | CDP Proxy 监听端口，默认 `62000`   |
-| `--debug-main`      | 开启主程序调试日志                 |
 | `--debug-hook`      | 开启 Hook 层调试日志               |
 | `--dll-path PATH`   | 手动指定 Agent DLL 文件路径        |
 
