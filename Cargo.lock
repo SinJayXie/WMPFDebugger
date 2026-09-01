@@ -5505,7 +5505,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wmpf-agent"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "frida-gum",
  "serde",
@@ -5515,7 +5515,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-cli"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -5528,7 +5528,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-core"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "anyhow",
  "flate2",
@@ -5541,7 +5541,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-devtools"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -5552,7 +5552,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-hook"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "anyhow",
  "regex",
@@ -5564,7 +5564,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-net"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "anyhow",
  "futures-util",

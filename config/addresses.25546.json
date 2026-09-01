@@ -1,0 +1,6 @@
+{
+    "Version": 25546,
+    "LoadStartHookOffset": "0x2ce78b0",
+    "CDPFilterHookOffset": "0x3978420",
+    "SceneOffsets": [64,1536,8,1472,16,456]
+}
