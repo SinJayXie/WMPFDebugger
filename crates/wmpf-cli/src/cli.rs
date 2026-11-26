@@ -11,6 +11,7 @@ pub struct CliOptions {
     pub debug_port: u16,
     pub cdp_port: u16,
     pub debug_hook: bool,
+    pub auto_detect: bool,
     /// Path to wmpf_agent.dll (default: next to exe)
     pub dll_path: String,
 }
@@ -22,6 +23,7 @@ Options:\n  \
   --debug-port <port>  Remote debug server port (default: {})\n  \
   --cdp-port <port>    CDP proxy server port (default: {})\n  \
   --debug-hook         Output hook client messages\n  \
+  --auto-detect        Automatically detect hook offsets (Windows x64)\n  \
   --dll-path <path>    Path to wmpf_agent.dll (default: wmpf_agent.dll next to exe)\n  \
   -h, --help           Show this help message",
         DEBUG_PORT, CDP_PORT
@@ -50,6 +52,7 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
     let mut debug_port: Option<&str> = None;
     let mut cdp_port: Option<&str> = None;
     let mut debug_hook = false;
+    let mut auto_detect = false;
     let mut dll_path: Option<String> = None;
 
     while i < args.len() {
@@ -79,6 +82,7 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
                 }
             }
             "--debug-hook" => debug_hook = true,
+            "--auto-detect" => auto_detect = true,
             "-h" | "--help" => {
                 print_help();
                 std::process::exit(0);
@@ -108,6 +112,7 @@ pub fn parse_cli_options() -> Result<CliOptions, String> {
         debug_port: parse_port("--debug-port", debug_port, DEBUG_PORT)?,
         cdp_port: parse_port("--cdp-port", cdp_port, CDP_PORT)?,
         debug_hook,
+        auto_detect,
         dll_path,
     })
 }

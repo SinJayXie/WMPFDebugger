@@ -1733,7 +1733,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.58.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -1743,6 +1743,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "iced-x86"
+version = "1.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c23ad4d19dca41180e835ef6fbd2c1ee655777eca086ad80dd517e0513322879"
+dependencies = [
+ "lazy_static",
 ]
 
 [[package]]
@@ -2108,6 +2117,12 @@ dependencies = [
  "serde",
  "unicode-segmentation",
 ]
+
+[[package]]
+name = "lazy_static"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libappindicator"
@@ -5505,7 +5520,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wmpf-agent"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "frida-gum",
  "serde",
@@ -5515,7 +5530,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-cli"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -5528,7 +5543,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-core"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "flate2",
@@ -5541,7 +5556,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-devtools"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -5552,9 +5567,10 @@ dependencies = [
 
 [[package]]
 name = "wmpf-hook"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
+ "iced-x86",
  "regex",
  "serde",
  "serde_json",
@@ -5564,7 +5580,7 @@ dependencies = [
 
 [[package]]
 name = "wmpf-net"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "futures-util",

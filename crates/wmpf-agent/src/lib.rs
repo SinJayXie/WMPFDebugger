@@ -139,6 +139,9 @@ pub extern "system" fn agent_init(param: *mut c_void) -> u32 {
     ipc.try_send_log("[agent] hooks installed, entering event loop...");
 
     // 5. Heartbeat + event loop: poll for shutdown signal from Host
+    //    Patch counters are reported here (never from hook callbacks) so the
+    //    hot path stays free of pipe I/O, mirroring hook.js's send() feedback.
+    let mut last_counters = hooks::patch_counters();
     loop {
         // Non-blocking peek for shutdown command
         let mut available = 0u32;
@@ -185,6 +188,14 @@ pub extern "system" fn agent_init(param: *mut c_void) -> u32 {
         }
 
         // Send heartbeat every ~500ms
+        let counters = hooks::patch_counters();
+        if counters != last_counters {
+            ipc.try_send_log(&format!(
+                "[hook] scene patched: {} (websocket url: {}, remote debug mode: {})",
+                counters.0, counters.1, counters.2
+            ));
+            last_counters = counters;
+        }
         ipc.try_send_heartbeat();
         std::thread::sleep(std::time::Duration::from_millis(500));
     }

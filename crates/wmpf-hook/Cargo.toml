@@ -11,4 +11,5 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true
+iced-x86.workspace = true
 wmpf-core = { path = "../wmpf-core" }

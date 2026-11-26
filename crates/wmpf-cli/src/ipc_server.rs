@@ -60,13 +60,30 @@ impl IpcServer {
         &self.pipe_name
     }
 
-    /// Wait for the agent to connect. Blocks until connected.
+    /// Wait for the agent to connect, with a bounded timeout so a failed
+    /// injection can't leave the host blocked forever.
     pub fn wait_for_client(&self) -> Result<()> {
-        unsafe {
-            ConnectNamedPipe(self.pipe_handle, None)
-                .context("ConnectNamedPipe failed")?;
+        // HANDLE is not Send; hand the raw value to the worker thread.
+        let raw = self.pipe_handle.0 as isize;
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        std::thread::spawn(move || {
+            let handle = HANDLE(raw as *mut std::ffi::c_void);
+            let ok = unsafe {
+                match ConnectNamedPipe(handle, None) {
+                    Ok(_) => true,
+                    // The client may connect between CreateNamedPipeW and
+                    // ConnectNamedPipe; that surfaces as ERROR_PIPE_CONNECTED.
+                    Err(e) => e.code().0 as u32 == 535,
+                }
+            };
+            let _ = tx.send(ok);
+        });
+
+        match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+            Ok(true) => Ok(()),
+            Ok(false) => anyhow::bail!("ConnectNamedPipe failed"),
+            Err(_) => anyhow::bail!("timed out after 30s waiting for agent IPC connection"),
         }
-        Ok(())
     }
 
     /// Send the shutdown command to the agent.

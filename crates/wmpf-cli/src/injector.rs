@@ -42,22 +42,48 @@ pub struct Injection {
     pub remote_config: *mut c_void,
 }
 
+/// Parse a hex offset string like "0x25B52C0" into usize.
+fn parse_hex_offset(s: &str) -> Result<usize> {
+    usize::from_str_radix(s.trim_start_matches("0x").trim_start_matches("0X"), 16)
+        .with_context(|| format!("invalid hex offset: {}", s))
+}
+
 /// Build the shared config JSON string from hook config.
 pub fn build_config_json(
     pipe_name: &str,
     target_module: &str,
-    cdp_filter_hook_offset: usize,
-    load_start_hook_offset: usize,
-    scene_offsets: &[u32],
-) -> String {
-    let config = serde_json::json!({
+    config: &wmpf_hook::process::AddressConfig,
+) -> Result<String> {
+    let cdp_filter_hook_offset = parse_hex_offset(&config.cdp_filter_hook_offset)?;
+    let load_start_hook_offset = parse_hex_offset(&config.load_start_hook_offset)?;
+    let cast_to_json_hook_offset = config
+        .cast_to_json_hook_offset
+        .as_deref()
+        .map(parse_hex_offset)
+        .transpose()?;
+
+    let scene_offsets = config.scene_offsets.clone().unwrap_or_default();
+    let mini_app_config_struct_offsets =
+        config.mini_app_config_struct_offsets.as_ref().map(|m| {
+            serde_json::json!({
+                "launch_config_offsets": m.launch_config_offsets,
+                "remote_debug_config_offsets": m.remote_debug_config_offsets,
+                "scene_offset": m.scene_offset,
+                "websocket_url_string_offset": m.websocket_url_string_offset,
+                "remote_debug_mode_offset": m.remote_debug_mode_offset,
+            })
+        });
+
+    let json = serde_json::json!({
         "pipe_name": pipe_name,
         "target_module": target_module,
         "cdp_filter_hook_offset": cdp_filter_hook_offset,
         "load_start_hook_offset": load_start_hook_offset,
+        "cast_to_json_hook_offset": cast_to_json_hook_offset,
         "scene_offsets": scene_offsets,
+        "mini_app_config_struct_offsets": mini_app_config_struct_offsets,
     });
-    config.to_string()
+    Ok(json.to_string())
 }
 
 /// Inject wmpf_agent.dll into the target process and start agent_init.
@@ -169,16 +195,12 @@ pub unsafe fn inject(
     // 5. Get agent_init export address
     // We need the address in the remote process. Since ASLR may differ,
     // we compute: remote_base + (local_agent_init - local_base)
-    let (local_agent_init_addr, local_base) =
-        get_local_function_offset(dll_path, "agent_init")
-            .context("failed to find local agent_init address")?;
+    let agent_init_rva = get_local_export_rva(dll_path, "agent_init")
+        .context("failed to find local agent_init offset")?;
 
-    // Get the remote DLL base address
-    let remote_base = get_remote_module_base(h_process, "wmpf_agent.dll")
-        .context("failed to get remote wmpf_agent.dll base")?;
-
-    let remote_agent_init_addr =
-        remote_base + (local_agent_init_addr as usize - local_base as usize);
+    // The remote HMODULE returned by EnumProcessModules is the module base.
+    let remote_base = dll_module.0 as usize;
+    let remote_agent_init_addr = remote_base + agent_init_rva;
 
     // 6. Create remote thread to call agent_init(remote_config)
     let agent_thread = CreateRemoteThread(
@@ -263,38 +285,8 @@ impl Drop for Injection {
 
 // ---- Helpers ----
 
-/// Get the remote module base address by enumerating remote process modules.
-unsafe fn get_remote_module_base(h_process: HANDLE, module_name: &str) -> Result<usize> {
-    use windows::Win32::System::ProcessStatus::{
-        EnumProcessModulesEx, GetModuleBaseNameW, LIST_MODULES_ALL,
-    };
-
-    let mut modules = vec![HMODULE::default(); 512];
-    let mut needed: u32 = 0;
-    EnumProcessModulesEx(
-        h_process,
-        modules.as_mut_ptr(),
-        (modules.len() * std::mem::size_of::<HMODULE>()) as u32,
-        &mut needed,
-        LIST_MODULES_ALL,
-    )?;
-
-    let module_count = needed as usize / std::mem::size_of::<HMODULE>();
-    for i in 0..module_count {
-        let hm = modules[i];
-        let mut name_buf = vec![0u16; 260];
-        let len = GetModuleBaseNameW(h_process, hm, &mut name_buf) as usize;
-        if len > 0 {
-            let name = String::from_utf16_lossy(&name_buf[..len]);
-            if name.eq_ignore_ascii_case(module_name) {
-                return Ok(hm.0 as usize);
-            }
-        }
-    }
-    anyhow::bail!("module '{}' not found in remote process", module_name)
-}
-
 /// Get the remote module HANDLE (HMODULE) for a loaded DLL.
+/// For an in-memory module the HMODULE value is also the module base address.
 unsafe fn get_remote_module_handle(
     h_process: HANDLE,
     module_name: &str,
@@ -328,23 +320,27 @@ unsafe fn get_remote_module_handle(
     anyhow::bail!("module handle '{}' not found in remote process", module_name)
 }
 
-/// Get the local function RVA and base address by temporarily loading the module.
-unsafe fn get_local_function_offset(
-    module_path: &str,
-    function_name: &str,
-) -> Result<(*mut c_void, *mut c_void)> {
-    // Temporarily load the DLL in the local process to get export addresses
+/// Resolve a local export's RVA by temporarily loading the module.
+///
+/// The module is freed again before returning so we neither leak a module
+/// reference nor keep the DLL file locked after injection.
+unsafe fn get_local_export_rva(module_path: &str, function_name: &str) -> Result<usize> {
     let wide_path: HSTRING = module_path.into();
-    let local_module = LoadLibraryW(&wide_path)
-        .context(format!("LoadLibraryW '{}' failed. Ensure the DLL exists and its dependencies are met.", module_path))?;
+    let local_module = LoadLibraryW(&wide_path).context(format!(
+        "LoadLibraryW '{}' failed. Ensure the DLL exists and its dependencies are met.",
+        module_path
+    ))?;
 
-    // Get module base address (HMODULE is the base address)
-    let module_base = local_module.0 as *mut c_void;
-
-    // Get function address
+    let module_base = local_module.0 as usize;
     let c_name = CString::new(function_name).unwrap();
-    let func_addr = GetProcAddress(local_module, PCSTR::from_raw(c_name.as_ptr() as *const u8))
+    let export = GetProcAddress(local_module, PCSTR::from_raw(c_name.as_ptr() as *const u8))
         .context(format!("GetProcAddress {} in {} failed", function_name, module_path))?;
+    let export_addr = export as usize;
 
-    Ok((std::mem::transmute(func_addr), module_base))
+    let rva = export_addr
+        .checked_sub(module_base)
+        .context("export address is before module base")?;
+
+    let _ = windows::Win32::Foundation::FreeLibrary(local_module);
+    Ok(rva)
 }

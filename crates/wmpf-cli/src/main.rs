@@ -44,14 +44,26 @@ async fn main() -> anyhow::Result<()> {
     let _cdp_handle = tokio::spawn(async move { cdp_server.run().await });
 
     // Discover target process
+    if options.auto_detect {
+        logger.info("[hook] auto-detect mode enabled");
+    }
     logger.info("[hook] discovering WeChatAppEx...");
-    let target = match discover_target() {
+    let target = match discover_target(options.auto_detect) {
         Ok(t) => {
             logger.info(&format!("[hook] WMPF version: {}", t.version));
             logger.info(&format!(
                 "[hook] target module: {} @ 0x{:X}",
                 t.module_name, t.module_base
             ));
+            if options.auto_detect {
+                if let Ok(json) = serde_json::to_string_pretty(&t.config) {
+                    logger.info(&format!("[hook] detected config:\n{}", json));
+                    let out_path = format!("config/addresses.{}.json", t.version);
+                    if fs::write(&out_path, format!("{}\n", json)).is_ok() {
+                        logger.info(&format!("[hook] config saved to {}", out_path));
+                    }
+                }
+            }
             t
         }
         Err(e) => {
@@ -70,29 +82,22 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    // Parse hook offsets from config
-    let load_start_offset =
-        usize::from_str_radix(target.config.load_start_hook_offset.trim_start_matches("0x"), 16)
-            .unwrap_or(0);
-    let cdp_filter_offset =
-        usize::from_str_radix(target.config.cdp_filter_hook_offset.trim_start_matches("0x"), 16)
-            .unwrap_or(0);
-
     // ---- Create IPC server ----
     let ipc = ipc_server::IpcServer::create(target.pid)?;
     let pipe_name = ipc.pipe_name().to_string();
     logger.info(&format!("[main] IPC pipe: {}", pipe_name));
 
     // ---- Build shared config JSON ----
-    let config_json = injector::build_config_json(
-        &pipe_name,
-        &target.module_name,
-        cdp_filter_offset,
-        load_start_offset,
-        &target.config.scene_offsets,
-    );
-    logger.info(&format!("[main] config: module={}, cdp_off=0x{:X}, load_off=0x{:X}",
-        target.module_name, cdp_filter_offset, load_start_offset));
+    let config_json = injector::build_config_json(&pipe_name, &target.module_name, &target.config)?;
+    logger.info(&format!(
+        "[main] config: module={}, cdp_off={}, load_off={}, cast_to_json={:?}, scene={:?}, mini_config={}",
+        target.module_name,
+        target.config.cdp_filter_hook_offset,
+        target.config.load_start_hook_offset,
+        target.config.cast_to_json_hook_offset,
+        target.config.scene_offsets,
+        target.config.mini_app_config_struct_offsets.is_some(),
+    ));
 
     // ---- Inject DLL ----
     logger.info("[main] injecting wmpf_agent.dll...");
