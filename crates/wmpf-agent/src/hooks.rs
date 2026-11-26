@@ -13,7 +13,7 @@
 use frida_gum::interceptor::{Interceptor, InvocationContext, InvocationListener, Listener};
 use frida_gum::{Gum, NativePointer, Process};
 use serde::Deserialize;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use windows::Win32::System::Memory::{
     VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_COMMIT, PAGE_EXECUTE_READ,
     PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_READONLY,
@@ -27,15 +27,52 @@ use crate::ipc::IpcClient;
 static SCENE_PATCHED: AtomicU64 = AtomicU64::new(0);
 static WS_PATCHED: AtomicU64 = AtomicU64::new(0);
 static MODE_PATCHED: AtomicU64 = AtomicU64::new(0);
+static ONLOAD_CALLS: AtomicU64 = AtomicU64::new(0);
+static RESOLVE_FAILED: AtomicU64 = AtomicU64::new(0);
+static SCENE_REJECTED: AtomicU64 = AtomicU64::new(0);
+static LAST_SCENE: AtomicI32 = AtomicI32::new(i32::MIN);
+// Step-level chain diagnostics (modern layout only).
+static CHAIN_A1: AtomicUsize = AtomicUsize::new(0);
+static CHAIN_P1: AtomicUsize = AtomicUsize::new(0);
+static CHAIN_P2: AtomicUsize = AtomicUsize::new(0);
+static CHAIN_P3: AtomicUsize = AtomicUsize::new(0);
+/// 0 = chain ok, N = failed while computing step N (1-based).
+static CHAIN_FAIL_STEP: AtomicUsize = AtomicUsize::new(0);
 
-/// Snapshot of how many times each patch fired. Reported by the agent's
-/// event loop, so hook callbacks never touch the IPC pipe.
-pub fn patch_counters() -> (u64, u64, u64) {
-    (
-        SCENE_PATCHED.load(Ordering::Relaxed),
-        WS_PATCHED.load(Ordering::Relaxed),
-        MODE_PATCHED.load(Ordering::Relaxed),
-    )
+/// Snapshot of hook activity, reported by the agent's event loop so hook
+/// callbacks never touch the IPC pipe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PatchStats {
+    pub onload_calls: u64,
+    pub scene_patched: u64,
+    pub ws_patched: u64,
+    pub mode_patched: u64,
+    pub resolve_failed: u64,
+    pub scene_rejected: u64,
+    /// Last scene value observed (i32::MIN = none yet).
+    pub last_scene: i32,
+    pub chain_a1: usize,
+    pub chain_p1: usize,
+    pub chain_p2: usize,
+    pub chain_p3: usize,
+    pub chain_fail_step: usize,
+}
+
+pub fn patch_stats() -> PatchStats {
+    PatchStats {
+        onload_calls: ONLOAD_CALLS.load(Ordering::Relaxed),
+        scene_patched: SCENE_PATCHED.load(Ordering::Relaxed),
+        ws_patched: WS_PATCHED.load(Ordering::Relaxed),
+        mode_patched: MODE_PATCHED.load(Ordering::Relaxed),
+        resolve_failed: RESOLVE_FAILED.load(Ordering::Relaxed),
+        scene_rejected: SCENE_REJECTED.load(Ordering::Relaxed),
+        last_scene: LAST_SCENE.load(Ordering::Relaxed),
+        chain_a1: CHAIN_A1.load(Ordering::Relaxed),
+        chain_p1: CHAIN_P1.load(Ordering::Relaxed),
+        chain_p2: CHAIN_P2.load(Ordering::Relaxed),
+        chain_p3: CHAIN_P3.load(Ordering::Relaxed),
+        chain_fail_step: CHAIN_FAIL_STEP.load(Ordering::Relaxed),
+    }
 }
 
 // ---- Memory probing ----
@@ -215,6 +252,13 @@ struct OnLoadStartListener {
 }
 
 impl OnLoadStartListener {
+    /// Legacy scene offsets, only when a complete 6-entry chain is configured.
+    /// An empty/missing array means the modern layout, so it must not
+    /// short-circuit the pointer resolution.
+    fn legacy_offsets(&self) -> Option<&Vec<u32>> {
+        self.scene_offsets.as_ref().filter(|so| so.len() >= 6)
+    }
+
     /// Resolve launch/remote-debug/scene pointers, mirroring hook.js
     /// handleOnLoadStart pointer chains.
     fn resolve_pointers(&self, a1: usize) -> Option<LoadStartPointers> {
@@ -234,10 +278,7 @@ impl OnLoadStartListener {
         // hook.js gives SceneOffsets priority when present (legacy builds):
         //   const structOffsets = MiniAppConfigStructOffsets ?? SceneOffsets;
         //   if (config.SceneOffsets) { legacy chain } else { modern chain }
-        if let Some(so) = &self.scene_offsets {
-            if so.len() < 6 {
-                return None;
-            }
+        if let Some(so) = self.legacy_offsets() {
             let launch = read_ptr(read_ptr(a1 + so[0] as usize)? + so[1] as usize)?;
             let launch = read_ptr(launch + so[2] as usize)?;
             let remote_debug = read_ptr(read_ptr(launch + so[3] as usize)? + so[4] as usize)?;
@@ -255,9 +296,24 @@ impl OnLoadStartListener {
         if lc.len() < 3 || rd.len() < 2 {
             return None;
         }
-        let launch = read_ptr(read_ptr(a1 + lc[0] as usize)? + lc[1] as usize)?;
-        let launch = read_ptr(launch + lc[2] as usize)?;
+
+        CHAIN_A1.store(a1, Ordering::Relaxed);
+        CHAIN_FAIL_STEP.store(1, Ordering::Relaxed);
+        let p1 = read_ptr(a1 + lc[0] as usize)?;
+        CHAIN_P1.store(p1, Ordering::Relaxed);
+
+        CHAIN_FAIL_STEP.store(2, Ordering::Relaxed);
+        let p2 = read_ptr(p1 + lc[1] as usize)?;
+        CHAIN_P2.store(p2, Ordering::Relaxed);
+
+        CHAIN_FAIL_STEP.store(3, Ordering::Relaxed);
+        let launch = read_ptr(p2 + lc[2] as usize)?;
+        CHAIN_P3.store(launch, Ordering::Relaxed);
+
+        CHAIN_FAIL_STEP.store(4, Ordering::Relaxed);
         let remote_debug = read_ptr(read_ptr(launch + rd[0] as usize)? + rd[1] as usize)?;
+
+        CHAIN_FAIL_STEP.store(0, Ordering::Relaxed);
         Some(LoadStartPointers {
             miniapp_launch_config_ptr: launch,
             remote_debug_config_ptr: remote_debug,
@@ -349,14 +405,18 @@ impl OnLoadStartListener {
 
     fn patch_scene(&self, a1: usize) {
         let Some(ptrs) = self.resolve_pointers(a1) else {
+            RESOLVE_FAILED.fetch_add(1, Ordering::Relaxed);
             return;
         };
 
         if !is_readable(ptrs.miniapp_scene_ptr, std::mem::size_of::<i32>()) {
+            RESOLVE_FAILED.fetch_add(1, Ordering::Relaxed);
             return;
         }
         let scene = unsafe { *(ptrs.miniapp_scene_ptr as *const i32) };
+        LAST_SCENE.store(scene, Ordering::Relaxed);
         if !Self::should_patch_scene(scene) {
+            SCENE_REJECTED.fetch_add(1, Ordering::Relaxed);
             return;
         }
 
@@ -369,7 +429,7 @@ impl OnLoadStartListener {
         SCENE_PATCHED.fetch_add(1, Ordering::Relaxed);
 
         // legacy path, we are done here (mirrors `if (config.SceneOffsets) return;`)
-        if self.scene_offsets.is_some() {
+        if self.legacy_offsets().is_some() {
             return;
         }
 
@@ -398,6 +458,8 @@ impl OnLoadStartListener {
 
 impl InvocationListener for OnLoadStartListener {
     fn on_enter(&mut self, context: InvocationContext) {
+        ONLOAD_CALLS.fetch_add(1, Ordering::Relaxed);
+
         let rcx = context.arg(0);
         let rdx = context.arg(1);
 

@@ -86,6 +86,40 @@ pub struct TargetProcess {
     pub module_size: u32,
     /// Target module name
     pub module_name: String,
+    /// Where the address config came from:
+    /// "runtime" (cached next to the exe) | "embedded" | "auto-detect"
+    pub config_source: &'static str,
+    /// Path written when the config was produced by auto-detect.
+    pub detected_config_path: Option<String>,
+}
+
+/// Directory used to cache runtime-detected configs: `<exe dir>/config`.
+fn runtime_config_dir() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|dir| dir.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("config")
+}
+
+fn runtime_config_path(version: u32) -> std::path::PathBuf {
+    runtime_config_dir().join(format!("addresses.{}.json", version))
+}
+
+fn load_config_file(path: &std::path::Path) -> Option<AddressConfig> {
+    let content = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+fn save_config_file(path: &std::path::Path, config: &AddressConfig) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    let json = serde_json::to_string_pretty(config)?;
+    std::fs::write(path, format!("{}\n", json))
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    Ok(())
 }
 
 /// Enumerate processes with Toolhelp32.
@@ -360,10 +394,17 @@ fn get_module_info(
 
 /// Main entry: discover target WMPF process, parse version, load config.
 ///
-/// When `auto_detect` is true, hook offsets are detected from the target
-/// module's mapped image at runtime (no embedded config needed); otherwise
-/// the embedded `addresses.<version>.json` is used.
-pub fn discover_target(auto_detect: bool) -> Result<TargetProcess> {
+/// Resolve hook offsets for an unknown version.
+///
+/// Resolution order:
+/// 1. `<exe dir>/config/addresses.<version>.json` (runtime cache)
+/// 2. the embedded `addresses.<version>.json`
+/// 3. runtime auto-detect, whose result is cached to `<exe dir>/config/`
+///
+/// `force_auto_detect` skips the first two so `--auto-detect` always re-scans;
+/// if that scan fails it still falls back to any available cached/embedded
+/// config instead of aborting.
+pub fn discover_target(force_auto_detect: bool) -> Result<TargetProcess> {
     let appex_pairs = enumerate_wechat_appex()?;
     if appex_pairs.is_empty() {
         anyhow::bail!("[hook] WeChatAppEx.exe process not found");
@@ -389,13 +430,51 @@ pub fn discover_target(auto_detect: bool) -> Result<TargetProcess> {
 
     let (module_base, module_name, module_size) = get_module_info(parent_pid, version)?;
 
-    let config: AddressConfig = if auto_detect {
-        crate::autodetect::detect(parent_pid, module_base, module_size, version)
-            .map_err(|e| anyhow::anyhow!("[hook] auto-detect failed: {:#}", e))?
+    let runtime_path = runtime_config_path(version);
+    let cached = load_config_file(&runtime_path);
+    let embedded = get_embedded_config(version)
+        .and_then(|json| serde_json::from_str::<AddressConfig>(json).ok());
+
+    // Detect from the live image and persist the result for the next run.
+    let auto_detect_and_save = || -> Result<(AddressConfig, &'static str, Option<String>)> {
+        let detected = crate::autodetect::detect(parent_pid, module_base, module_size, version)
+            .map_err(|e| anyhow::anyhow!("[hook] auto-detect failed: {:#}", e))?;
+        let saved = match save_config_file(&runtime_path, &detected) {
+            Ok(()) => Some(runtime_path.to_string_lossy().to_string()),
+            Err(e) => {
+                eprintln!(
+                    "[hook] warning: could not save detected config to {}: {:#}",
+                    runtime_path.display(),
+                    e
+                );
+                None
+            }
+        };
+        Ok((detected, "auto-detect", saved))
+    };
+
+    let (config, config_source, detected_config_path) = if force_auto_detect {
+        match auto_detect_and_save() {
+            Ok(value) => value,
+            Err(e) => {
+                // Explicit re-detect failed; reuse anything we already have.
+                if let Some(cfg) = cached {
+                    eprintln!("[hook] {:#}; falling back to runtime config", e);
+                    (cfg, "runtime", None)
+                } else if let Some(cfg) = embedded {
+                    eprintln!("[hook] {:#}; falling back to embedded config", e);
+                    (cfg, "embedded", None)
+                } else {
+                    return Err(e);
+                }
+            }
+        }
+    } else if let Some(cfg) = cached {
+        (cfg, "runtime", None)
+    } else if let Some(cfg) = embedded {
+        (cfg, "embedded", None)
     } else {
-        let config_json = get_embedded_config(version)
-            .context(format!("[hook] version config not found: {}", version))?;
-        serde_json::from_str(config_json).context("failed to parse address config")?
+        auto_detect_and_save()?
     };
 
     Ok(TargetProcess {
@@ -405,5 +484,7 @@ pub fn discover_target(auto_detect: bool) -> Result<TargetProcess> {
         module_base,
         module_size,
         module_name,
+        config_source,
+        detected_config_path,
     })
 }

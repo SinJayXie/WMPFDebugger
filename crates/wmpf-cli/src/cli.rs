@@ -23,7 +23,7 @@ Options:\n  \
   --debug-port <port>  Remote debug server port (default: {})\n  \
   --cdp-port <port>    CDP proxy server port (default: {})\n  \
   --debug-hook         Output hook client messages\n  \
-  --auto-detect        Automatically detect hook offsets (Windows x64)\n  \
+  --auto-detect        Force hook-offset detection even if a config exists\n  \
   --dll-path <path>    Path to wmpf_agent.dll (default: wmpf_agent.dll next to exe)\n  \
   -h, --help           Show this help message",
         DEBUG_PORT, CDP_PORT

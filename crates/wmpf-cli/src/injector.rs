@@ -62,7 +62,7 @@ pub fn build_config_json(
         .map(parse_hex_offset)
         .transpose()?;
 
-    let scene_offsets = config.scene_offsets.clone().unwrap_or_default();
+    let scene_offsets = config.scene_offsets.clone();
     let mini_app_config_struct_offsets =
         config.mini_app_config_struct_offsets.as_ref().map(|m| {
             serde_json::json!({

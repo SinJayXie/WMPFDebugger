@@ -63,25 +63,37 @@ impl IpcServer {
     /// Wait for the agent to connect, with a bounded timeout so a failed
     /// injection can't leave the host blocked forever.
     pub fn wait_for_client(&self) -> Result<()> {
+        // ERROR_PIPE_CONNECTED: a client connected between CreateNamedPipeW
+        // and ConnectNamedPipe. That is success, not an error.
+        const ERROR_PIPE_CONNECTED: u32 = 535;
+
         // HANDLE is not Send; hand the raw value to the worker thread.
         let raw = self.pipe_handle.0 as isize;
-        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        // Result<(), win32 error code>
+        let (tx, rx) = std::sync::mpsc::channel::<std::result::Result<(), u32>>();
         std::thread::spawn(move || {
             let handle = HANDLE(raw as *mut std::ffi::c_void);
-            let ok = unsafe {
+            let outcome = unsafe {
                 match ConnectNamedPipe(handle, None) {
-                    Ok(_) => true,
-                    // The client may connect between CreateNamedPipeW and
-                    // ConnectNamedPipe; that surfaces as ERROR_PIPE_CONNECTED.
-                    Err(e) => e.code().0 as u32 == 535,
+                    Ok(_) => Ok(()),
+                    Err(e) => {
+                        // Win32 failures arrive as HRESULT_FROM_WIN32(code):
+                        // the original code lives in the low 16 bits.
+                        let win32 = e.code().0 as u32 & 0xFFFF;
+                        if win32 == ERROR_PIPE_CONNECTED {
+                            Ok(())
+                        } else {
+                            Err(win32)
+                        }
+                    }
                 }
             };
-            let _ = tx.send(ok);
+            let _ = tx.send(outcome);
         });
 
         match rx.recv_timeout(std::time::Duration::from_secs(30)) {
-            Ok(true) => Ok(()),
-            Ok(false) => anyhow::bail!("ConnectNamedPipe failed"),
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(code)) => anyhow::bail!("ConnectNamedPipe failed (win32 error {})", code),
             Err(_) => anyhow::bail!("timed out after 30s waiting for agent IPC connection"),
         }
     }

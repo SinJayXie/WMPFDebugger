@@ -44,9 +44,6 @@ async fn main() -> anyhow::Result<()> {
     let _cdp_handle = tokio::spawn(async move { cdp_server.run().await });
 
     // Discover target process
-    if options.auto_detect {
-        logger.info("[hook] auto-detect mode enabled");
-    }
     logger.info("[hook] discovering WeChatAppEx...");
     let target = match discover_target(options.auto_detect) {
         Ok(t) => {
@@ -55,14 +52,12 @@ async fn main() -> anyhow::Result<()> {
                 "[hook] target module: {} @ 0x{:X}",
                 t.module_name, t.module_base
             ));
-            if options.auto_detect {
+            logger.info(&format!("[hook] config source: {}", t.config_source));
+            if let Some(path) = &t.detected_config_path {
                 if let Ok(json) = serde_json::to_string_pretty(&t.config) {
                     logger.info(&format!("[hook] detected config:\n{}", json));
-                    let out_path = format!("config/addresses.{}.json", t.version);
-                    if fs::write(&out_path, format!("{}\n", json)).is_ok() {
-                        logger.info(&format!("[hook] config saved to {}", out_path));
-                    }
                 }
+                logger.info(&format!("[hook] config saved to {}", path));
             }
             t
         }
